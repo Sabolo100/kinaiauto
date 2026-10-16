@@ -3,8 +3,12 @@
 // candidate as promoted. The new model is created hidden (is_available=false)
 // so the admin can fill it in via the normal model editor before it goes live.
 // Returns { model_id } so the client can redirect to the editor.
+// v2 kinds:
+//   discontinued → the referenced model is ARCHIVED (archived_at, never deleted) → { archived_model_id }
+//   new_brand    → a hidden brand (is_active=false) is created                → { brand_id }
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { withChangeSource } from "@/lib/change-source";
 
 export const runtime = "nodejs";
 
@@ -23,6 +27,7 @@ type Lookup = { id: number; slug: string; label_hu: string };
 type Candidate = {
   id: string; brand_id: string; name: string; category_guess: string | null; drive_guess: string | null;
   sources: { url: string; kind: string }[] | null; status: string; promoted_model_id: string | null;
+  kind: string | null; model_id: string | null; official_url: string | null; reason: string | null;
 };
 
 function matchLookup(list: Lookup[], guess: string | null, fallbackSlug: string): number {
@@ -49,6 +54,36 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     return NextResponse.json({ model_id: cand.promoted_model_id, already: true });
   }
 
+  // ── Discontinued: archive the model (approved by the editor clicking the button) ──
+  if (cand.kind === "discontinued") {
+    if (!cand.model_id) return NextResponse.json({ error: "hiányzó model_id" }, { status: 400 });
+    await withChangeSource("model-discovery", async (tx) => {
+      await tx`update models set archived_at = coalesce(archived_at, now()) where id = ${cand.model_id}`;
+      await tx`update discovered_models set status = 'archived', updated_at = now() where id = ${id}`;
+    });
+    return NextResponse.json({ archived_model_id: cand.model_id });
+  }
+
+  // ── New brand: create it hidden; the editor completes it in the brand editor ──
+  if (cand.kind === "new_brand") {
+    const brandId = await withChangeSource("model-discovery", async (tx) => {
+      const base = slugify(cand.name);
+      const taken = new Set((await tx<{ slug: string }[]>`select slug from brands`).map((b) => b.slug));
+      let slug = base;
+      let n = 2;
+      while (taken.has(slug)) slug = `${base}-${n++}`;
+      const [{ max }] = await tx<{ max: number }[]>`select coalesce(max(sort_order), 0)::int as max from brands`;
+      const site = cand.official_url?.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? null;
+      const [b] = await tx<{ id: string }[]>`
+        insert into brands (slug, name, importer_site, is_active, sort_order, description)
+        values (${slug}, ${cand.name}, ${site}, false, ${max + 1}, ${cand.reason})
+        returning id`;
+      await tx`update discovered_models set status = 'promoted', brand_id = ${b.id}, updated_at = now() where id = ${id}`;
+      return b.id;
+    });
+    return NextResponse.json({ brand_id: brandId });
+  }
+
   // 2. Resolve category_id and drive_id (body override → AI guess → default)
   const [categories, drives] = await Promise.all([
     sql<Lookup[]>`select id, slug, label_hu from categories`,
@@ -73,11 +108,11 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
 
   // 4. Source URL: prefer official, else first source
   const sources = Array.isArray(cand.sources) ? cand.sources : [];
-  const sourceUrl = sources.find((s) => s.kind === "official")?.url ?? sources[0]?.url ?? null;
+  const sourceUrl = cand.official_url ?? sources.find((s) => s.kind === "official")?.url ?? sources[0]?.url ?? null;
 
   // 5. Create the model (hidden until the admin fills it in) + 6. mark promoted — atomically
   try {
-    const modelId = await sql.begin(async (tx) => {
+    const modelId = await withChangeSource("model-discovery", async (tx) => {
       const [model] = await tx<{ id: string }[]>`
         insert into models (brand_id, category_id, drive_id, slug, name, is_available, source_url)
         values (${cand.brand_id}, ${categoryId}, ${driveId}, ${slug}, ${cand.name}, false, ${sourceUrl})

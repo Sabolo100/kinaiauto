@@ -3,7 +3,7 @@ import { db, insertOne, jsonb } from "@/lib/db";
 import { downloadObject } from "@/lib/storage";
 import { extractPdfText } from "@/lib/pdf-text";
 import { fetchUrlText } from "@/lib/url-text";
-import { extractWith, extractWithVision, type LlmProvider, type VisionMediaType } from "@/lib/llm-extract";
+import { extractWith, extractWithVision, OPENAI_MODEL, type LlmProvider, type VisionMediaType } from "@/lib/llm-extract";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -149,7 +149,7 @@ async function handlePost(req: NextRequest) {
     );
   }
 
-  const llmProviderLabel = payload.provider === "claude" ? "claude-sonnet-4-6" : "gpt-4.5";
+  const llmProviderLabel = payload.provider === "claude" ? "claude-sonnet-4-6" : OPENAI_MODEL;
   let parsed: Record<string, unknown> = {};
   let llmModel = "";
   let status: "pending" | "failed" = "pending";

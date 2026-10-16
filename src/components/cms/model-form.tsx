@@ -4,6 +4,7 @@ import { photoUrl, HAS_MEDIA } from "@/lib/media-urls";
 import { useState, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { TestLinksEditor } from "./test-links-editor";
+import { PriceHistory } from "./price-history"; // price-list tool
 
 // Decimal-friendly controlled number input.
 // Keeps a local string while typing so "5." doesn't snap back to "5".
@@ -292,6 +293,9 @@ export function ModelForm({
       <label><span>Akciószöveg</span>
         <input value={v.deal_text ?? ""} onChange={(e) => set("deal_text", e.target.value || null)} />
       </label>
+      {/* ── price-list tool: price history (edit mode only) ── */}
+      {mode === "edit" && v.id ? <PriceHistory modelId={v.id} /> : null}
+      {/* ── /price-list tool ── */}
 
       <h2>Méretek</h2>
       <div className="row3">

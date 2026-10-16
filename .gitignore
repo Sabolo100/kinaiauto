@@ -14,3 +14,11 @@ scripts/migrate/out/
 docs/seo/**/cache/
 seo-tools/__pycache__/
 docs/seo/**/site-checks-raw-*/
+
+# Marketing Studio – PS key, generator keys and synced state
+marketing/.ps-credentials.json
+marketing/.ms-secrets.json
+marketing/state/
+
+# API keys for image generation (never commit)
+KinaiAPis.txt

@@ -8,6 +8,14 @@ const str = (v: unknown): string | null => (v == null || v === "" ? null : Strin
 
 const ALLOWED_FIELDS = ["brand_id","name","city","zip_code","street","lat","lng","email","phone","website","notes","is_active","sort_order"] as const;
 
+// Editor-changed fields are protected from the dealer sync ("Kereskedő-frissítés"):
+// a later source difference in these groups becomes a review "conflict", never an overwrite.
+const OVERRIDE_GROUP: Record<string, string> = {
+  name: "name", zip_code: "address", city: "address", street: "address",
+  email: "contacts", phone: "contacts", website: "website", lat: "gps", lng: "gps",
+};
+const same = (a: unknown, b: unknown) => String(a ?? "").trim() === String(b ?? "").trim();
+
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   const body = await req.json().catch(() => null);
@@ -20,7 +28,18 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
 
   try {
     await db().begin(async (tx) => {
+      await tx`select set_config('app.change_source', 'cms', true)`;
       if (Object.keys(patch).length > 0) {
+        const [cur] = await tx<Record<string, unknown>[]>`select * from dealers where id = ${id}`;
+        if (cur) {
+          const override = { ...((cur.manual_override as Record<string, unknown>) ?? {}) };
+          let touched = false;
+          for (const [k, v] of Object.entries(patch)) {
+            const g = OVERRIDE_GROUP[k];
+            if (g && !same(cur[k], v) && override[g] !== true) { override[g] = true; touched = true; }
+          }
+          if (touched) patch.manual_override = tx.json(override as never);
+        }
         await tx`update dealers set ${tx(patch)} where id = ${id}`;
       }
       // Replace contacts if provided

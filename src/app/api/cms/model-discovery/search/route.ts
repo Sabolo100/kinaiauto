@@ -21,9 +21,17 @@ export async function POST(req: NextRequest) {
 
   try {
     // brand_ids is jsonb → stringify + cast (a bare JS array would become text[]).
+    // options: { maxAgeDays, officialCheck, research, newBrands }
+    const o = (body?.options ?? {}) as Record<string, unknown>;
+    const options = {
+      maxAgeDays: typeof o.maxAgeDays === "number" ? Math.min(Math.max(o.maxAgeDays, 7), 400) : 31,
+      officialCheck: o.officialCheck !== false,
+      research: o.research !== false,
+      newBrands: o.newBrands === true,
+    };
     const [job] = await sql<{ id: string }[]>`
-      insert into model_discovery_jobs (status, brand_ids, progress, total_found)
-      values ('pending', ${jsonb(brandIds)}, '{}'::jsonb, 0)
+      insert into model_discovery_jobs (status, brand_ids, progress, total_found, options)
+      values ('pending', ${jsonb(brandIds)}, '{}'::jsonb, 0, ${jsonb(options)})
       returning id`;
     return NextResponse.json({ jobId: job.id });
   } catch (e) {

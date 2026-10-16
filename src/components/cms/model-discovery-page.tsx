@@ -30,7 +30,10 @@ type Source = {
 
 type Candidate = {
   id: string;
-  brand_id: string;
+  brand_id: string | null;
+  kind: "new_model" | "discontinued" | "new_brand";
+  model_id: string | null;
+  provider: string | null;
   name: string;
   category_guess: string | null;
   drive_guess: string | null;
@@ -52,7 +55,20 @@ type JobStatus = {
   error_msg: string | null;
 };
 
-type Provider = "perplexity" | "serper+claude" | "none";
+type Provider = "perplexity" | "openai" | "serper+claude" | "none";
+
+const PROVIDER_LABEL: Record<Provider, string> = {
+  perplexity: "Perplexity (sonar)",
+  openai: "OpenAI (webes keresés)",
+  "serper+claude": "Serper + Claude",
+  none: "—",
+};
+
+const KIND_LABEL: Record<Candidate["kind"], string> = {
+  new_model: "Új modell",
+  discontinued: "Megszűnt?",
+  new_brand: "Új márka",
+};
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 export function ModelDiscoveryPage() {
@@ -68,6 +84,12 @@ export function ModelDiscoveryPage() {
   const [job, setJob] = useState<JobStatus | null>(null);
   const [promoting, setPromoting] = useState<Set<string>>(new Set());
   const [popupBrand, setPopupBrand] = useState<BrandLite | null>(null);
+  // search options
+  const [maxAgeDays, setMaxAgeDays] = useState(183); // first refresh after spring → 6 months
+  const [officialCheck, setOfficialCheck] = useState(true);
+  const [research, setResearch] = useState(true);
+  const [newBrands, setNewBrands] = useState(true);
+  const [kindFilter, setKindFilter] = useState<"all" | Candidate["kind"]>("all");
 
   // ── Load everything ───────────────────────────────────────────────────────
   const load = useCallback(async () => {
@@ -123,7 +145,7 @@ export function ModelDiscoveryPage() {
       const res = await fetch("/api/cms/model-discovery/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brand_ids: brandIds }),
+        body: JSON.stringify({ brand_ids: brandIds, options: { maxAgeDays, officialCheck, research, newBrands } }),
       });
       const json = await res.json();
       jobId = json.jobId ?? "";
@@ -147,7 +169,22 @@ export function ModelDiscoveryPage() {
       progress: {}, total_found: 0, brand_ids: brandIds, error_msg: null,
     });
 
-    // 2. Process each brand sequentially (short requests = no timeouts)
+    // 2a. New brands (one request, only if asked)
+    if (newBrands) {
+      setJob((j) => (j ? { ...j, current_brand: "új márkák" } : j));
+      try {
+        const res = await fetch(`/api/cms/model-discovery/search/${jobId}/run`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ newBrands: true }),
+        });
+        const data = await res.json();
+        total += data.found ?? 0;
+        if ((data.found ?? 0) > 0) await refreshCandidates();
+      } catch {}
+    }
+
+    // 2b. Process each brand sequentially (short requests = no timeouts)
     for (const bid of brandIds) {
       setJob((j) => (j ? { ...j, current_brand: nameOf(bid) } : j));
       try {
@@ -157,8 +194,9 @@ export function ModelDiscoveryPage() {
           body: JSON.stringify({ brandId: bid }),
         });
         const data = await res.json();
-        progress[bid] = { found: data.found ?? 0, done: true, error: data.error };
-        total += data.found ?? 0;
+        const n = (data.found ?? 0) + (data.discontinued ?? 0);
+        progress[bid] = { found: n, done: true, error: data.error };
+        total += n;
       } catch (e) {
         progress[bid] = { found: 0, done: true, error: String(e) };
       }
@@ -181,6 +219,7 @@ export function ModelDiscoveryPage() {
 
   // ── Promote / dismiss ─────────────────────────────────────────────────────────
   async function promote(c: Candidate) {
+    if (c.kind === "discontinued" && !confirm(`Archiválod: ${c.name}? (Nem törlődik — archív lesz, a publikus oldalról eltűnik, bármikor visszaállítható.)`)) return;
     setPromoting((prev) => new Set(prev).add(c.id));
     try {
       const res = await fetch(`/api/cms/model-discovery/${c.id}/promote`, {
@@ -191,6 +230,15 @@ export function ModelDiscoveryPage() {
       const json = await res.json();
       if (json.model_id) {
         router.push(`/c4m5s6/modellek/${json.model_id}`);
+        return;
+      }
+      if (json.brand_id) {
+        router.push(`/c4m5s6/markak/${json.brand_id}`);
+        return;
+      }
+      if (json.archived_model_id) {
+        setCandidates((prev) => prev.filter((x) => x.id !== c.id));
+        setPromoting((prev) => { const n = new Set(prev); n.delete(c.id); return n; });
         return;
       }
       alert(json.error ?? "Az átemelés nem sikerült.");
@@ -215,7 +263,9 @@ export function ModelDiscoveryPage() {
   const errorCount = job ? Object.values(job.progress).filter((p) => p.error).length : 0;
 
   const byBrandName = (c: Candidate) =>
-    c.brand?.name ?? brands.find((b) => b.id === c.brand_id)?.name ?? "—";
+    c.kind === "new_brand" ? "— új márka —" : c.brand?.name ?? brands.find((b) => b.id === c.brand_id)?.name ?? "—";
+  const shown = kindFilter === "all" ? candidates : candidates.filter((c) => (c.kind ?? "new_model") === kindFilter);
+  const kindCount = (k: Candidate["kind"]) => candidates.filter((c) => (c.kind ?? "new_model") === k).length;
 
   return (
     <div className="mdisc">
@@ -224,15 +274,15 @@ export function ModelDiscoveryPage() {
         <div className="mdisc-provider warn">
           <AlertTriangle size={15} />
           <span>
-            Nincs kutatási API beállítva. Add meg a <code>PERPLEXITY_API_KEY</code> környezeti
-            változót (ajánlott), vagy a <code>SERPER_API_KEY</code> + <code>ANTHROPIC_API_KEY</code> párost.
+            Nincs kutatási API beállítva. Add meg az <code>OPENAI_API_KEY</code> környezeti
+            változót (ajánlott), vagy <code>PERPLEXITY_API_KEY</code>-t, vagy a <code>SERPER_API_KEY</code> + <code>ANTHROPIC_API_KEY</code> párost.
             A kulcs szerveroldali titok — sosem kerül ki a böngészőbe.
           </span>
         </div>
       ) : (
         <div className="mdisc-provider">
           <Sparkles size={14} />
-          <span>Kutatómotor: <strong>{provider === "perplexity" ? "Perplexity (sonar)" : "Serper + Claude"}</strong></span>
+          <span>Kutatómotor: <strong>{PROVIDER_LABEL[provider]}</strong> · hivatalos oldalak összevetése: OpenAI</span>
         </div>
       )}
 
@@ -257,6 +307,29 @@ export function ModelDiscoveryPage() {
               {running ? "Keresés folyamatban…" : `Új modellek keresése (${selected.size} márka)`}
             </button>
           </div>
+        </div>
+        <div className="mdisc-options">
+          <label>
+            Hírek időablaka
+            <select value={maxAgeDays} onChange={(e) => setMaxAgeDays(Number(e.target.value))} disabled={running}>
+              <option value={31}>1 hónap</option>
+              <option value={92}>3 hónap</option>
+              <option value={183}>6 hónap</option>
+              <option value={365}>12 hónap</option>
+            </select>
+          </label>
+          <label title="A márka hivatalos magyar oldalának modellkínálatát összeveti az adatbázissal (új és megszűnt modellek)">
+            <input type="checkbox" checked={officialCheck} onChange={(e) => setOfficialCheck(e.target.checked)} disabled={running} />
+            Hivatalos oldal összevetése
+          </label>
+          <label title="Webes keresés hírekben, bejelentésekben">
+            <input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} disabled={running} />
+            Hírek, bejelentések
+          </label>
+          <label title="Új kínai márkák, amelyek hivatalosan elindultak Magyarországon">
+            <input type="checkbox" checked={newBrands} onChange={(e) => setNewBrands(e.target.checked)} disabled={running} />
+            Új márkák keresése
+          </label>
         </div>
         <div className="mdisc-brand-chips">
           {brands.map((b) => (
@@ -303,13 +376,20 @@ export function ModelDiscoveryPage() {
       <div className="cms-card" style={{ padding: 0, overflow: "hidden" }}>
         <div className="mdisc-table-head">
           <Layers size={14} />
-          Munkatábla — talált új modellek
+          Munkatábla — találatok
           {candidates.length > 0 && <span className="pill warn" style={{ fontSize: 12 }}>{candidates.length}</span>}
+          <span className="mdisc-kind-filter">
+            {(["all", "new_model", "discontinued", "new_brand"] as const).map((k) => (
+              <button key={k} type="button" className={`mdisc-chip${kindFilter === k ? " on" : ""}`} onClick={() => setKindFilter(k)}>
+                {k === "all" ? `Mind (${candidates.length})` : `${KIND_LABEL[k]} (${kindCount(k)})`}
+              </button>
+            ))}
+          </span>
         </div>
 
         {loading ? (
           <div className="mdisc-empty">Betöltés…</div>
-        ) : candidates.length === 0 ? (
+        ) : shown.length === 0 ? (
           <div className="mdisc-empty">
             Még nincs talált modell. Jelöld ki a márkákat és indíts egy keresést — a
             rendszer az adatbázisban még nem szereplő modelleket gyűjti ide.
@@ -326,13 +406,14 @@ export function ModelDiscoveryPage() {
               </tr>
             </thead>
             <tbody>
-              {candidates.map((c) => {
+              {shown.map((c) => {
                 const isPromoting = promoting.has(c.id);
                 const conf = c.confidence;
                 return (
                   <tr key={c.id}>
                     <td style={{ color: "#cbd5e1", whiteSpace: "nowrap" }}>{byBrandName(c)}</td>
                     <td>
+                      <span className={`mdisc-kind ${c.kind ?? "new_model"}`}>{KIND_LABEL[c.kind ?? "new_model"]}</span>{" "}
                       <strong>{c.name}</strong>
                       {(c.category_guess || c.drive_guess) && (
                         <div className="mdisc-guess">
@@ -368,13 +449,25 @@ export function ModelDiscoveryPage() {
                           type="button"
                           className="cms-btn ghost mdisc-list-btn"
                           title="Jelenlegi modellek ennél a márkánál"
-                          onClick={() => setPopupBrand(brands.find((b) => b.id === c.brand_id) ?? { id: c.brand_id, name: byBrandName(c), slug: "", importer_site: null })}
+                          disabled={!c.brand_id}
+                          onClick={() => c.brand_id && setPopupBrand(brands.find((b) => b.id === c.brand_id) ?? { id: c.brand_id, name: byBrandName(c), slug: "", importer_site: null })}
                         >
                           <Layers size={13} />
                         </button>
-                        <button type="button" className="cms-btn primary" onClick={() => promote(c)} disabled={isPromoting}>
+                        {c.kind === "discontinued" && c.model_id && (
+                          <a className="cms-btn ghost" href={`/c4m5s6/modellek/${c.model_id}`} title="Modell megnyitása">
+                            <ExternalLink size={12} />
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          className={`cms-btn ${c.kind === "discontinued" ? "danger" : "primary"}`}
+                          onClick={() => promote(c)}
+                          disabled={isPromoting}
+                          title={c.kind === "discontinued" ? "Archiválás (nem törlés)" : c.kind === "new_brand" ? "Rejtett márka létrehozása" : "Rejtett modell létrehozása"}
+                        >
                           {isPromoting ? <Loader2 size={12} className="tls-spinner" /> : <ArrowRight size={12} />}
-                          Átemelés
+                          {c.kind === "discontinued" ? "Archiválás" : c.kind === "new_brand" ? "Márka felvétele" : "Átemelés"}
                         </button>
                         <button type="button" className="cms-btn danger" onClick={() => dismiss(c)} title="Elvetés">
                           <Trash2 size={12} />

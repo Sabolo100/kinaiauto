@@ -1,3 +1,4 @@
+import { withChangeSource } from "@/lib/change-source";
 import { NextRequest, NextResponse } from "next/server";
 import { db, jsonb } from "@/lib/db";
 
@@ -92,9 +93,11 @@ export async function POST(req: NextRequest) {
 
   if (clear_first) {
     try {
-      await sql`delete from dealers`;
+      // No data loss: existing dealers are archived (hidden), never deleted.
+      await withChangeSource("cms", (tx) =>
+        tx`update dealers set is_active = false, archived_at = coalesce(archived_at, now()) where archived_at is null`);
     } catch (e) {
-      return NextResponse.json({ error: `Delete failed: ${(e as Error).message}` }, { status: 500 });
+      return NextResponse.json({ error: `Archiválás sikertelen: ${(e as Error).message}` }, { status: 500 });
     }
   }
 

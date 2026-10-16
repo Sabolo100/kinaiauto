@@ -361,7 +361,7 @@ export function DealerImport({ brands }: { brands: BrandInfo[] }) {
                   fontSize: 12,
                   fontWeight: 500,
                 }}>
-                  Figyelem: ez töröl minden meglévő kereskedőt az adatbázisból az importálás előtt!
+                  Figyelem: az importálás előtt minden meglévő kereskedő archiválódik (eltűnik az oldalról, de nem törlődik — a Kereskedők listában visszaállítható).
                 </div>
               ) : null}
             </span>
@@ -383,7 +383,7 @@ export function DealerImport({ brands }: { brands: BrandInfo[] }) {
               : `Importálás (${totalInsertCount} sor)`}
           </button>
           <span style={{ color: "var(--ink-mute)", fontSize: 13 }}>
-            {clearFirst ? "Törlés + importálás" : "Hozzáfűzés a meglévőkhöz"}
+            {clearFirst ? "Archiválás + importálás" : "Hozzáfűzés a meglévőkhöz"}
           </span>
         </div>
       ) : null}

@@ -1005,3 +1005,13 @@
 .mdisc-modal-body { padding: 14px 16px; overflow-y: auto; }
 .mdisc-model-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
 .mdisc-model-list li { color: #cbd5e1; font-size: 13px; }
+
+/* ─── Model discovery v2: options, kind badges ───────────────────────────── */
+.mdisc-options { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 12px 0 4px; font-size: 13px; color: #cbd5e1; }
+.mdisc-options label { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; }
+.mdisc-options select { background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 4px 8px; }
+.mdisc-kind-filter { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.mdisc-kind { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-right: 4px; vertical-align: 1px; }
+.mdisc-kind.new_model { background: #064e3b; color: #6ee7b7; }
+.mdisc-kind.discontinued { background: #450a0a; color: #fca5a5; }
+.mdisc-kind.new_brand { background: #1e3a8a; color: #bfdbfe; }

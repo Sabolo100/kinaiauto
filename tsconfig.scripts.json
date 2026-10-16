@@ -1,0 +1,11 @@
+{
+  // For CLI scripts / local workers run with tsx:  npx tsx --tsconfig tsconfig.scripts.json <script>
+  // Lets scripts import the app's server-only libs (src/lib/*) outside Next.js.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "server-only": ["./scripts/shims/server-only.ts"]
+    }
+  }
+}
