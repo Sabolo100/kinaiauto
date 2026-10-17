@@ -52,6 +52,8 @@ export type ModelRow = {
   slug: string;
   name: string;
   is_deal: boolean;
+  /** Official promo text, e.g. "Akciós ár: 11,49 M Ft-tól – 2026.12.31-ig" (from models; not in v_models). */
+  deal_text?: string | null;
   is_available: boolean;
   is_featured: boolean;
   price_min_m_ft: number | null;

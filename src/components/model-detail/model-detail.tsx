@@ -148,13 +148,17 @@ export function ModelDetail({
             {/* Quotable, data-generated answer block (entity name first). */}
             <p className="model-tagline answer-capsule">{modelAnswer(model, dealers.length)}</p>
             <div className={`price-row ${model.is_deal ? "deal" : ""}`}>
-              <span className="lbl">
-                {model.is_deal ? "Akciós listaár" : "Listaár (alaptól)"}
-              </span>
+              <span className="lbl">Listaár (alaptól)</span>
               <div className="val">
                 <span className="min">{fmtPrice(model.price_min_m_ft)}</span>
                 <span className="max">max {fmtPrice(model.price_max_m_ft)}</span>
               </div>
+              {model.is_deal && model.deal_text ? (
+                <div className="deal-text">
+                  <Sparkles size={13} />
+                  {model.deal_text}
+                </div>
+              ) : null}
             </div>
             <QuoteButtonLarge
               item={{

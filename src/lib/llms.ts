@@ -123,7 +123,7 @@ export function buildLlmsFullTxt(
     L.push(`Összefoglaló: ${modelFactLine(m)}`);
     L.push(`Kategória: ${catLabel(m.category, m.segment)}`);
     L.push(`Hajtás: ${m.drive}`);
-    L.push(`Listaár: ${fmtPrice(m.price_min_m_ft)} — ${fmtPrice(m.price_max_m_ft)}${m.is_deal ? " (akciós)" : ""}`);
+    L.push(`Listaár: ${fmtPrice(m.price_min_m_ft)} — ${fmtPrice(m.price_max_m_ft)}${m.is_deal ? (m.deal_text ? ` (${m.deal_text})` : " (akció elérhető)") : ""}`);
     const dims = [m.length_mm && `hossz ${m.length_mm}`, m.width_mm && `szélesség ${m.width_mm}`, m.height_mm && `magasság ${m.height_mm}`, m.wheelbase_mm && `tengelytáv ${m.wheelbase_mm}`].filter(Boolean);
     if (dims.length) L.push(`Méretek (mm): ${dims.join(", ")}`);
     if (m.trunk_l != null) L.push(`Csomagtartó: ${m.trunk_l} l`);

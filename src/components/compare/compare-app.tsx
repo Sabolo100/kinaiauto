@@ -52,9 +52,9 @@ const ROWS: Row[] = [
     fmt: (v) => fmtPrice(v as number | null),
   },
   {
-    id: "is_deal",
-    label: "Akciós",
-    fmt: (v) => (v ? "Igen" : "—"),
+    id: "deal_text",
+    label: "Akció",
+    fmt: (v) => (v ? String(v) : "—"),
   },
   { section: "Méretek" },
   {

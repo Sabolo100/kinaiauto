@@ -88,7 +88,7 @@ export function modelAnswer(m: ModelRow, dealerCount: number): string {
 
   let s1 = `${art(name)} ${name} ${lcWords(m.category)}, ${lcWords(m.drive)} hajtással`;
   const p = priceSpan(m);
-  if (p) s1 += `; Magyarországon ${p} millió Ft ${m.is_deal ? "akciós " : ""}listaáron kapható`;
+  if (p) s1 += `; Magyarországon ${p} millió Ft listaáron kapható${m.is_deal && m.deal_text ? ` (${m.deal_text.charAt(0).toLowerCase()}${m.deal_text.slice(1)})` : ""}`;
   out.push(`${s1}.`);
 
   const bits: string[] = [];

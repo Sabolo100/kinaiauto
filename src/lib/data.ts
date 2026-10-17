@@ -113,11 +113,15 @@ export async function getModels(): Promise<ModelRow[]> {
   if (HAS_DB) {
     try {
       // Archived models are filtered by the v_models view (archived_at is null).
-      const [rows, options] = await Promise.all([
+      const [rows, options, deals] = await Promise.all([
         dbRo()<ModelRow[]>`select * from v_models`,
         getAllEngineOptions(),
+        // deal_text is not part of v_models; price = official list price, the promo lives here
+        dbRo()<{ id: string; deal_text: string }[]>`
+          select id, deal_text from models where is_deal and deal_text is not null`,
       ]);
-      return attachEngineOptions(rows, options);
+      const dealById = new Map(deals.map((d) => [d.id, d.deal_text]));
+      return attachEngineOptions(rows, options).map((m) => ({ ...m, deal_text: dealById.get(m.id) ?? null }));
     } catch {}
   }
   return SEED_MODELS;

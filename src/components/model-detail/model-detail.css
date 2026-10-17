@@ -144,6 +144,16 @@
 .price-row.deal .lbl {
   color: oklch(46% 0.13 50);
 }
+/* Official promo next to the list price ("Akciós ár: 11,49 M Ft-tól – …-ig") */
+.price-row .deal-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: oklch(46% 0.13 50);
+}
 
 .hero-photo {
   aspect-ratio: 16 / 10;
