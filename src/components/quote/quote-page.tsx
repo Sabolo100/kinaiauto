@@ -31,7 +31,8 @@ export function QuotePage({ brands, dealers, models, maxDealersPerBrand }: Props
   const dealersByBrand = useMemo(() => {
     const m = new Map<string, Dealer[]>();
     for (const d of dealers) {
-      if (!d.is_active) continue;
+      // Quote requests go out by e-mail: a dealer without one would lose the lead.
+      if (!d.is_active || !d.email?.trim()) continue;
       if (!m.has(d.brand_id)) m.set(d.brand_id, []);
       m.get(d.brand_id)!.push(d);
     }

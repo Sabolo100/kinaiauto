@@ -102,7 +102,7 @@ export function ContactModal({ onClose, onSuccess, payload }: Props) {
                 {status.sentCount > 0 ? "Ajánlatkérés elküldve" : "Küldési probléma"}
               </div>
               <h2 className="cm-title">
-                {status.sentCount > 0 ? "Köszönjük!" : "Elmentve, de nem ment ki e-mail"}
+                {status.sentCount > 0 ? "Köszönjük!" : "Az ajánlatkérés nem ment el"}
               </h2>
             </div>
             <button
@@ -135,16 +135,11 @@ export function ContactModal({ onClose, onSuccess, payload }: Props) {
             ) : (
               <div className="cm-success">
                 <p style={{ color: "#b45309", fontWeight: 600, marginBottom: 8 }}>
-                  Az ajánlatkérés elmentve, de e-mail nem ment ki ({status.sentCount}/{status.totalDispatches}).
+                  Az igényedet elmentettük, de a kiválasztott kereskedőkhöz most nem jutott el.
                 </p>
-                {status.errors.length > 0 && (
-                  <ul style={{ fontSize: 13, color: "#6b7280", margin: "8px 0 0", paddingLeft: 18 }}>
-                    {status.errors.map((e, i) => <li key={i}>{e}</li>)}
-                  </ul>
-                )}
                 <p style={{ fontSize: 13, color: "#6b7280", marginTop: 12 }}>
-                  Kérjük, ellenőrizd a CMS-ben a kereskedők e-mail címeit,
-                  vagy vedd fel a kapcsolatot közvetlenül.
+                  Próbáld meg másik kereskedővel, vagy hívd fel közvetlenül a
+                  kiválasztottat a márka oldalán található telefonszámon.
                 </p>
               </div>
             )}

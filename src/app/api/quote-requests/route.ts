@@ -75,6 +75,7 @@ export async function POST(req: NextRequest) {
       "resend_from_name",
       "quote_max_dealers_per_brand",
       "quote_email_subject_template",
+      "contact_email",
     ],
     {
       resend_from_email: "ajanlat@kinaiauto.com",
@@ -174,7 +175,7 @@ export async function POST(req: NextRequest) {
   try {
     dealersData = allDealerIds.length
       ? await sql<{ id: string; name: string; email: string | null; brand_id: string }[]>`
-          select id, name, email, brand_id from dealers where id = any(${allDealerIds})`
+          select id, name, email, brand_id from dealers where id = any(${allDealerIds}) and is_active`
       : [];
   } catch (e) {
     return NextResponse.json(
@@ -378,12 +379,33 @@ export async function POST(req: NextRequest) {
 
   // Final status
   const finalStatus =
-    sentCount === dispatches.length
+    sentCount > 0 && sentCount === dispatches.length
       ? "sent"
       : sentCount > 0
         ? "partial"
         : "error";
   await sql`update quote_requests set status = ${finalStatus} where id = ${quoteRequestId}`;
+
+  // Nobody received the lead → tell the operator, so it can be rescued by hand.
+  // No customer data in the alert; the details are in the database.
+  const alertTo = settings.contact_email?.trim();
+  if (sentCount === 0 && alertTo) {
+    try {
+      await resend.emails.send({
+        from: `${fromName} <${fromEmail}>`,
+        to: alertTo,
+        subject: "Kézbesítetlen ajánlatkérés a kinaiauto.com-on",
+        text: [
+          "Egy ajánlatkérés egyetlen kereskedőhöz sem jutott el, kézi továbbítás kell.",
+          `Azonosító: ${quoteRequestId}`,
+          `Autók: ${body.items.map((it) => `${it.brandName} ${it.modelName}`).join(", ")}`,
+          `Hibák: ${errors.join("; ") || "nincs érvényes kereskedő kiválasztva"}`,
+        ].join("\n"),
+      });
+    } catch (e) {
+      console.error("[quote] operator alert failed:", e);
+    }
+  }
 
   return NextResponse.json({
     ok: true,
