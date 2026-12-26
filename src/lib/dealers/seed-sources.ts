@@ -51,16 +51,17 @@ export const SEED_SOURCES: SeedSource[] = [
   // ── Omoda & Jaecoo: shared network, separate brand rows; JS-rendered (Carussel/Wicket)
   { brand: "omoda", url: OJ_URL, parser: "browser", label: "OMODA JAECOO márkakereskedések (renderelt)", config: { wait_ms: 20000 } },
   { brand: "jaecoo", url: OJ_URL, parser: "browser", label: "OMODA JAECOO márkakereskedések (renderelt)", config: { wait_ms: 20000 } },
-  // ── MG: the map page embeds every store as JSON in a Vue prop (:stores="[…]")
+  // ── MG: the map page loads its stores from a public JSON API (since 2026-12; was a Vue prop before)
   {
     brand: "mg",
     url: "https://www.mgmotor.hu/map",
     parser: "json_api",
-    label: "MG Motor térkép (beágyazott JSON)",
+    label: "MG Motor térkép (JSON API)",
     config: {
-      json_regex: ':stores="(\\[.*?\\])"',
-      fields: { name: "title", street: "street", zip: "zip", city: "city", phone: "phone", email: "email", lat: "lat", lng: "lng", website: "customButtons.0.buttonUrl" },
-      filter: { field: "specialStoreType.value", equals: "none" }, // "serviceStore" = service-only point
+      api_url: "https://www.mgmotor.hu/api/dealer-map-stores?locale=hu-HU&north=49.5&south=44.5&east=26&west=10&filter=all",
+      items_path: "stores",
+      fields: { name: "name", street: "street", zip: "zipCode", city: "city", phone: "phone", email: "email", lat: "latitude", lng: "longitude", website: "mapSearchLinkBuilder.url" },
+      filter: { field: "storeType", equals: "regular" }, // ["service"] alone = service-only point
     },
   },
   // ── Maxus / Dongfeng: static lists

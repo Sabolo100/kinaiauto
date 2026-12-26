@@ -190,8 +190,10 @@ async function parseJsonApi(ctx: Ctx): Promise<ParseResult> {
   const filtered = cfg.filter
     ? items.filter((it) => {
         const v = getPath(it, cfg.filter!.field);
-        if (cfg.filter!.in) return cfg.filter!.in.map(String).includes(String(v));
-        return String(v) === String(cfg.filter!.equals);
+        // array fields (e.g. MG storeType: ["regular","service"]) match if they contain the value
+        const vals = Array.isArray(v) ? v.map(String) : [String(v)];
+        if (cfg.filter!.in) return cfg.filter!.in.map(String).some((x) => vals.includes(x));
+        return vals.includes(String(cfg.filter!.equals));
       })
     : items;
   const records: ParsedDealer[] = [];
@@ -206,7 +208,8 @@ async function parseJsonApi(ctx: Ctx): Promise<ParseResult> {
         city: getPath(it, f.city),
         phones: getPath(it, f.phone),
         emails: getPath(it, f.email),
-        website: getPath(it, f.website),
+        // map/route links are not websites (MG's "custom" button is sometimes a Google Maps link)
+        website: ((w) => (typeof w === "string" && /goo\.gl|google\.[a-z.]+\/maps|maps\.app/i.test(w) ? null : w))(getPath(it, f.website)),
         lat: getPath(it, f.lat),
         lng: getPath(it, f.lng),
       },
