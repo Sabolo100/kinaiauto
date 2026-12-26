@@ -27,10 +27,18 @@ ARCHIVE = {}                # db model id -> reason
 BRAND_UPDATES = []          # {"brand_slug", "patch"}
 DEAL_LABEL = {}             # brand -> label instead of "Akciós ár"
 SPEC_DROP = {}              # (brand, official_name) -> spec keys to ignore
+FORCE_SOURCE = set()        # brands whose model source_url must follow the new official site
+PROMO_DROP = set()          # (brand, official_name) whose promo must not become deal_text
+import os
 try:
-    exec(open(__file__.replace("build-changes.py", "overrides.py")).read())
+    exec(open(os.environ.get("OVERRIDES") or __file__.replace("build-changes.py", "overrides.py")).read())
 except FileNotFoundError:
     pass
+
+NUMERIC = {"length_mm","width_mm","height_mm","wheelbase_mm","trunk_l","seats","power_hp","battery_kwh",
+           "range_km","charging_ac_kw","charging_dc_kw","acceleration_s","warranty_years","warranty_km",
+           "battery_warranty_years","battery_warranty_km"}
+INTEGER = NUMERIC - {"battery_kwh","charging_ac_kw","acceleration_s"}
 
 def m_ft(huf):
     return None if huf in (None, 0) else round(huf / 1_000_000, 2)
@@ -51,6 +59,8 @@ for f in files:
             promo = m_ft(m.get("promo_price_min_huf"))
             net = m.get("net")
             deal = None
+            if (b["brand"], m["official_name"]) in PROMO_DROP:
+                promo = None
             if promo and lo and promo < lo and not net:
                 until = hu_date(m.get("promo_valid_until"))
                 deal = f"{DEAL_LABEL.get(b['brand'], 'Akciós ár')}: {fmt(promo)} M Ft-tól" + (f" – {until}-ig" if until else "")
@@ -64,7 +74,8 @@ for f in files:
                                  is_deal=bool(deal), deal_text=deal)
                 patch.update(EXTRA_PATCH.get(mid, {}))
                 _, dbm = db_models[mid]
-                if not dbm.get("source_url") and m.get("model_page_url"):
+                if m.get("model_page_url") and (not dbm.get("source_url") or (
+                        b["brand"] in FORCE_SOURCE and dbm.get("source_url") != m["model_page_url"])):
                     patch["source_url"] = m["model_page_url"]
                 if patch:
                     out["updates"].append({"model_id": mid, "patch": patch,
@@ -78,6 +89,19 @@ for f in files:
                     print(f"WARN new model without category/drive: {key}", file=sys.stderr); continue
                 specs = {k: v for k, v in (m.get("specs") or {}).items()
                          if v not in (None, "") and k not in SPEC_DROP.get(key, [])}
+                # numeric columns: numbers only ("17 / 30" style texts are dropped)
+                for k in list(specs):
+                    if k in NUMERIC:
+                        v = specs[k]
+                        if isinstance(v, str):
+                            try:
+                                v = float(v.replace(",", ".").strip())
+                            except ValueError:
+                                print(f"WARN {key} {k}={specs[k]!r} dropped", file=sys.stderr)
+                                del specs[k]; continue
+                        if not isinstance(v, (int, float)):
+                            del specs[k]; continue
+                        specs[k] = int(v) if k in INTEGER else v
                 warranty = specs.pop("warranty", None) or specs.pop("warranty_text", None)
                 row = {"brand_slug": bslug, "name": NEW_NAME.get(key, m["official_name"]),
                        "category_slug": m["category_slug"], "drive_slug": m["drive_slug"],
