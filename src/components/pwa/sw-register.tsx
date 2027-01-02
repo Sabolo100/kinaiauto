@@ -17,8 +17,11 @@ export function SwRegister() {
       new URLSearchParams(window.location.search).has("pwa-dev");
     if (!enabled) return;
 
+    let controlled = Boolean(navigator.serviceWorker.controller);
     let refreshing = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
+      // First visit: the worker only now took over this page, there is nothing new to load.
+      if (!controlled) { controlled = true; return; }
       if (refreshing) return;
       refreshing = true;
       window.location.reload();
