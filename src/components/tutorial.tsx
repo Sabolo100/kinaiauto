@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, HelpCircle, X } from "lucide-react";
 
@@ -28,22 +28,27 @@ function IllustrationDiscover() {
   );
 }
 
-function IllustrationFilter() {
-  const chips = [
-    { x: 20, w: 54, on: true }, { x: 82, w: 40, on: false }, { x: 130, w: 60, on: true },
-    { x: 198, w: 44, on: false }, { x: 250, w: 34, on: false },
+function IllustrationLive() {
+  const cars = [
+    { x: 196, y: 46, r: 27 }, { x: 252, y: 66, r: 27 }, { x: 205, y: 103, r: 27 },
+  ];
+  const gone = [
+    { x: 30, y: 36 }, { x: 62, y: 62 }, { x: 28, y: 92 }, { x: 66, y: 116 }, { x: 98, y: 32 }, { x: 100, y: 92 },
   ];
   return (
     <svg viewBox="0 0 300 150" className="tut-svg" aria-hidden>
-      <rect x={20} y={22} width={70} height={8} rx={4} fill="#cbd5e1" />
-      {chips.map((c, i) => (
-        <rect key={i} x={c.x} y={44} width={c.w} height={26} rx={13}
-          fill={c.on ? "#2563eb" : "#fff"} stroke={c.on ? "#2563eb" : "#dbe3ee"} />
+      {gone.map((c, i) => (
+        <circle key={i} cx={c.x} cy={c.y} r={13} fill="none" stroke="#cbd5e1" strokeWidth="1.5" strokeDasharray="3 4" />
       ))}
-      <rect x={20} y={92} width={260} height={6} rx={3} fill="#e5e2da" />
-      <circle cx={150} cy={95} r={11} fill="#2563eb" stroke="#fff" strokeWidth="3" />
-      <rect x={20} y={118} width={120} height={6} rx={3} fill="#eef1f5" />
-      <rect x={150} y={118} width={130} height={6} rx={3} fill="#eef1f5" />
+      <path d="M126 75 h26 m-7 -6 l7 6 l-7 6" fill="none" stroke="#2563eb" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      {cars.map((c, i) => (
+        <g key={i}>
+          <circle cx={c.x} cy={c.y} r={c.r} fill="#fff" stroke="#2563eb" strokeWidth="1.5" />
+          <path d={`M${c.x - 15} ${c.y + 5} q3 -6 9 -6 q4 -7 11 -7 q7 0 9 7 q3 1 3 6 z`} fill="#dbeafe" stroke="#2563eb" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx={c.x - 8} cy={c.y + 6} r={2.6} fill="#2563eb" />
+          <circle cx={c.x + 9} cy={c.y + 6} r={2.6} fill="#2563eb" />
+        </g>
+      ))}
     </svg>
   );
 }
@@ -179,16 +184,16 @@ const STEPS: Step[] = [
     badge: "2 · Szűrés",
     accent: "#2563eb",
     tint: "#eff6ff",
-    title: "Szűrj kategória, ár vagy hajtás szerint",
-    body: "A főoldalon állítsd be, mi fontos: városi kisautó vagy nagy SUV? Elektromos vagy hibrid? Milyen ársávban? Egyből látod, mi illik hozzád.",
-    illo: <IllustrationFilter />,
+    title: "Szűrj, és nézd, melyik autó marad",
+    body: "A főoldalon minden autó egy képernyőn van. Állítsd be a keretet, a hajtást vagy azt, mire kell: ami nem illik hozzád, eltűnik, a többi egyre nagyobb lesz.",
+    illo: <IllustrationLive />,
   },
   {
     badge: "3 · Nézet",
     accent: "#d97706",
     tint: "#fffbeb",
-    title: "Válaszd ki a neked tetsző kártyanézetet",
-    body: "Három nézet közül választhatsz: Áttekintő (csak a lényeg), Alap és Részletes — annyi információval, amennyit épp látni szeretnél.",
+    title: "Válts listára, ha kártyákat szeretnél",
+    body: "Jobb felül az Élő nézet és a Lista között váltasz, a szűrőid megmaradnak. A listában három kártyaméret van: Áttekintő (csak a lényeg), Alap és Részletes.",
     illo: <IllustrationViews />,
   },
   {
@@ -245,9 +250,13 @@ export function Tutorial() {
   }, []);
 
   // First-visit auto-open (skip if arriving from an ad — the welcome popup
-  // handles that case so the two don't stack).
+  // handles that case so the two don't stack). The home page explains itself and
+  // must not be covered: who starts there only gets the button, on every page
+  // of that visit.
+  const startedHome = useRef(false);
   useEffect(() => {
-    if (isAdmin) return;
+    if (pathname === "/") startedHome.current = true;
+    if (isAdmin || startedHome.current) return;
     const isAd =
       searchParams.has("gclid") || searchParams.has("fbclid") ||
       searchParams.has("utm_source") || searchParams.has("welcome");
@@ -258,7 +267,7 @@ export function Tutorial() {
       const t = setTimeout(() => openTutorial(true), 700);
       return () => clearTimeout(t);
     }
-  }, [searchParams, openTutorial, isAdmin]);
+  }, [searchParams, openTutorial, isAdmin, pathname]);
 
   // Re-invoke via global event (footer link / floating button elsewhere)
   useEffect(() => {
