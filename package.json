@@ -9,6 +9,8 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "photo-worker": "tsx --tsconfig tsconfig.scripts.json scripts/photo-worker/index.mts",
+    "cutouts": "tsx --tsconfig tsconfig.scripts.json scripts/cutouts/build.mts",
+    "test:live": "tsx --tsconfig tsconfig.scripts.json --test src/components/home/live/__tests__/*.test.ts",
     "test:photo-worker": "tsx --tsconfig tsconfig.scripts.json --test scripts/photo-worker/tests/*.test.mts"
   },
   "dependencies": {

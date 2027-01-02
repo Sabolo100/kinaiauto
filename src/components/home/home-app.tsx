@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useRef, useDeferredValue, useEffect } from "react";
+import { useCallback, useMemo, useState, useRef, useDeferredValue, useEffect, useLayoutEffect } from "react";
 import Link from "next/link";
 import {
   ArrowDownUp,
@@ -23,7 +23,15 @@ import { CompareBar } from "@/components/compare-bar";
 import { Hero } from "./hero";
 import { Finder } from "./finder";
 import { Visualization } from "./visualization";
+import { LiveView, NO_FILTERS } from "./live/live-view";
+import { bandsToRange, dealExpired, factsOf, matches, NEEDS, NEED_IDS, priceBounds, type FinderState, type NeedId, type PrioId } from "./live/match";
+import { decodeState, encodeState, hasState, type HomeView } from "./live/url-state";
+import { ViewSwitch } from "./live/view-switch";
 import "./home.css";
+
+const VIEW_KEY = "kinaiauto:nezet"; // the visitor's last choice, also read by the script in app/page.tsx
+const DISMISSED_KEY = "kinaiauto:kivett"; // for this visit only
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 type Props = {
   /** Quotable hero paragraph, built on the server (lib/answers.ts). */
@@ -33,23 +41,29 @@ type Props = {
   categories: Category[];
   drives: Drive[];
   bands: PriceBand[];
+  /** YYYY-MM-DD in Budapest when the page was rendered; promos past their last day do not count */
+  today: string;
 };
 
 export function HomeApp(props: Props) {
   return (
     <CompareProvider>
       <HomeAppInner {...props} />
-      <CompareBar />
     </CompareProvider>
   );
 }
 
-function HomeAppInner({ answer, models, brands, categories, drives, bands }: Props) {
+function HomeAppInner({ answer, models, brands, categories, drives, bands, today }: Props) {
   const [cats, setCats] = useState<Set<string>>(new Set());
   const [prices, setPrices] = useState<Set<string>>(new Set());
   const [drv, setDrv] = useState<Set<string>>(new Set());
   const [brSel, setBrSel] = useState<Set<string>>(new Set());
   const [priceRange, setPriceRange] = useState<{ min: number; max: number } | null>(null);
+  const [needs, setNeeds] = useState<ReadonlySet<NeedId>>(new Set());
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [prio, setPrio] = useState<PrioId | null>(null);
+  const [view, setView] = useState<HomeView>("elo");
+  const [ready, setReady] = useState(false);
   const [zoom, setZoom] = useState<1 | 2 | 3>(2); // 1=Áttekintő on mobile (set after mount)
 
   // Set Áttekintő (zoom=1) as default on narrow screens
@@ -70,26 +84,83 @@ function HomeAppInner({ answer, models, brands, categories, drives, bands }: Pro
     dCats !== cats || dDrv !== drv || dBrSel !== brSel ||
     dPrices !== prices || dPriceRange !== priceRange;
 
+  // Both views filter with the same rules (live/match.ts). A promo whose last
+  // day is over does not make a car "akciós" any more.
+  const fleet = useMemo(
+    () => models.map((m) => (m.is_deal && dealExpired(m.deal_text, today) ? { ...m, is_deal: false, deal_text: null } : m)),
+    [models, today],
+  );
+  const facts = useMemo(() => fleet.map(factsOf), [fleet]);
   const filtered = useMemo(() => {
-    return models.filter((m) => {
-      if (dCats.size && !dCats.has(m.category)) return false;
-      if (dBrSel.size && !dBrSel.has(m.brand_name)) return false;
-      if (dDrv.size && !dDrv.has(m.drive)) return false;
-      const pmin = m.price_min_m_ft ?? 0;
-      const pmax = m.price_max_m_ft ?? 0;
-      if (dPriceRange) {
-        if (pmin > dPriceRange.max || pmax < dPriceRange.min) return false;
-      } else if (dPrices.size) {
-        const hit = [...dPrices].some((id) => {
-          const b = bands.find((x) => x.id === id);
-          if (!b) return false;
-          return pmin <= b.max_m_ft && pmax >= b.min_m_ft;
-        });
-        if (!hit) return false;
-      }
-      return true;
-    });
-  }, [models, dCats, dBrSel, dDrv, dPrices, dPriceRange, bands]);
+    const s: FinderState = { cats: dCats, drv: dDrv, brSel: dBrSel, prices: dPrices, priceRange: dPriceRange, needs, dismissed };
+    return models.filter((_, i) => matches(fleet[i], facts[i], s, bands));
+  }, [models, fleet, facts, dCats, dBrSel, dDrv, dPrices, dPriceRange, needs, dismissed, bands]);
+
+  // ── one state for both views, kept in the address ──────────────────────────
+  const state = useMemo<FinderState>(
+    () => ({ cats, drv, brSel, prices, priceRange, needs, dismissed }),
+    [cats, drv, brSel, prices, priceRange, needs, dismissed],
+  );
+  const patch = useCallback((p: Partial<FinderState>) => {
+    if (p.cats) setCats(new Set(p.cats));
+    if (p.drv) setDrv(new Set(p.drv));
+    if (p.brSel) setBrSel(new Set(p.brSel));
+    if (p.prices) setPrices(new Set(p.prices));
+    if (p.priceRange !== undefined) setPriceRange(p.priceRange);
+    if (p.needs) setNeeds(p.needs);
+    if (p.dismissed) setDismissed(p.dismissed);
+  }, []);
+  const clearFilters = () => patch({ ...NO_FILTERS, dismissed: new Set() });
+  /** price bands picked in the list become a range on the live view's slider, where that means the same */
+  const forSlider = ({ prices, priceRange }: Pick<FinderState, "prices" | "priceRange">) => {
+    const range = priceRange ?? bandsToRange(prices, bands, priceBounds(models));
+    return range ? { priceRange: range, prices: new Set<string>() } : { priceRange, prices };
+  };
+
+  const vocabulary = useMemo(() => ({ categories, drives, brands, bands, models }), [categories, drives, brands, bands, models]);
+  useIsoLayoutEffect(() => {
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(VIEW_KEY);
+      const out = JSON.parse(sessionStorage.getItem(DISMISSED_KEY) ?? "[]");
+      if (Array.isArray(out) && out.length) setDismissed(new Set(out.filter((x) => models.some((m) => m.id === x))));
+    } catch {}
+    const { dismissed: out, ...shared } = decodeState(window.location.search, vocabulary);
+    const list = (shared.view ?? last) === "lista";
+    if (hasState(window.location.search)) {
+      patch(list ? shared : { ...shared, ...forSlider(shared) });
+      if (out.size) setDismissed(out);
+      setPrio(shared.prio);
+    }
+    if (list) setView("lista");
+    setReady(true);
+    // the address is read once, when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    try { sessionStorage.setItem(DISMISSED_KEY, JSON.stringify([...dismissed])); } catch {}
+    const t = setTimeout(() => {
+      const query = encodeState({ ...state, prio, view }, vocabulary, window.location.search);
+      const next = window.location.pathname + (query ? `?${query}` : "") + window.location.hash;
+      if (next !== window.location.pathname + window.location.search + window.location.hash) window.history.replaceState(null, "", next);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [ready, state, prio, view, vocabulary, dismissed]);
+
+  const changeView = (v: HomeView) => {
+    setView(v);
+    if (v === "elo") patch(forSlider(state));
+    try { localStorage.setItem(VIEW_KEY, v); } catch {}
+  };
+  useIsoLayoutEffect(() => {
+    if (ready) document.querySelector("script[data-nezet]")?.removeAttribute("data-nezet");
+  }, [ready, view]);
+  // by then the cookie banner is on the page and live.css can see it for itself
+  useEffect(() => {
+    const t = setTimeout(() => document.querySelector("script[data-suti]")?.removeAttribute("data-suti"), 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   const sorted = useMemo(() => {
     const [k, dir] = sort.endsWith("-desc")
@@ -107,8 +178,29 @@ function HomeAppInner({ answer, models, brands, categories, drives, bands }: Pro
     return arr;
   }, [filtered, sort]);
 
+  if (view === "elo") {
+    return (
+      <LiveView
+        answer={answer}
+        models={fleet}
+        brands={brands}
+        categories={categories}
+        drives={drives}
+        bands={bands}
+        state={state}
+        prio={prio}
+        onPatch={patch}
+        onPrio={setPrio}
+        onView={changeView}
+      />
+    );
+  }
+
   return (
     <>
+      <div className="container home-view-switch">
+        <ViewSwitch view="lista" onChange={changeView} />
+      </div>
       <Hero
         modelsCount={models.length}
         brandsCount={new Set(models.map((m) => m.brand_name)).size}
@@ -145,7 +237,7 @@ function HomeAppInner({ answer, models, brands, categories, drives, bands }: Pro
           </div>
 
           {/* Active filter summary */}
-          {(cats.size > 0 || drv.size > 0 || brSel.size > 0 || prices.size > 0 || priceRange) && (
+          {(cats.size > 0 || drv.size > 0 || brSel.size > 0 || prices.size > 0 || priceRange || needs.size > 0 || dismissed.size > 0) && (
             <div className="active-filters">
               <span className="af-label">Szűrők:</span>
               <FilterPill
@@ -189,10 +281,27 @@ function HomeAppInner({ answer, models, brands, categories, drives, bands }: Pro
                   </div>
                 </div>
               )}
-              <button
-                className="af-clear-all"
-                onClick={() => { setCats(new Set()); setDrv(new Set()); setBrSel(new Set()); setPrices(new Set()); setPriceRange(null); }}
-              >
+              {/* set in the live view */}
+              <FilterPill
+                label="Igény"
+                selected={NEED_IDS.filter((n) => needs.has(n)).map((n) => NEEDS[n].label)}
+                options={NEED_IDS.map((n) => NEEDS[n].label)}
+                onToggle={(v) => {
+                  const id = NEED_IDS.find((n) => NEEDS[n].label === v);
+                  if (id) setNeeds((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+                }}
+                onClear={() => setNeeds(new Set())}
+              />
+              {dismissed.size > 0 && (
+                <div className="fpill-wrap">
+                  <div className="fpill">
+                    <span className="fpill-k">Kivéve:</span>
+                    <span className="fpill-v">{dismissed.size} autó</span>
+                    <button className="fpill-x" onClick={() => setDismissed(new Set())} aria-label="Kivett autók visszahozása">×</button>
+                  </div>
+                </div>
+              )}
+              <button className="af-clear-all" onClick={clearFilters}>
                 Összes törlése
               </button>
             </div>
@@ -337,6 +446,7 @@ function HomeAppInner({ answer, models, brands, categories, drives, bands }: Pro
           Kínálat
         </Link>
       </div>
+      <CompareBar />
     </>
   );
 }

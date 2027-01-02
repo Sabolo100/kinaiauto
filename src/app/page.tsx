@@ -37,9 +37,20 @@ export default async function HomePage() {
   ]);
 
   const copy = homeCopy(models.length, new Set(models.map((m) => m.brand_name)).size);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Budapest" }).format(new Date());
 
   return (
     <main>
+      {/* The page is served with the live view. Visitors who chose the list last
+          time must not see it flash by before the script swaps the views. And for
+          those about to get the cookie banner, the view ends above it from the start. */}
+      <script
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{
+          __html:
+            'try{var d=document.currentScript.dataset,n=new URLSearchParams(location.search).get("nezet")||localStorage.getItem("kinaiauto:nezet");if(n==="lista")d.nezet=n;if(!localStorage.getItem("cookie_consent"))d.suti=""}catch(e){}',
+        }}
+      />
       <HomeApp
         answer={homeAnswer(models, new Set(models.map((m) => m.brand_name)).size)}
         models={models}
@@ -47,6 +58,7 @@ export default async function HomePage() {
         categories={categories}
         drives={drives}
         bands={bands}
+        today={today}
       />
 
       <JsonLd

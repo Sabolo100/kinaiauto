@@ -1,7 +1,7 @@
 /* kinaiauto.com — service worker
    Strategy:
    - navigations: network-first (4 s timeout) → cache → /offline
-   - /_next/static/*: cache-first (content-hashed, immutable)
+   - /_next/static/*, /cutouts/*: cache-first (content-hashed, immutable)
    - images (any origin): stale-while-revalidate, capped
    - everything else same-origin GET: network, fallback cache
    CMS (/c4m5s6, /api) is never cached.
@@ -11,9 +11,11 @@ const SHELL_CACHE = `${VERSION}-shell`;
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const IMG_CACHE = `${VERSION}-img`;
+const CUTOUT_CACHE = `${VERSION}-cutouts`;
 const OFFLINE_URL = "/offline";
 const IMG_MAX = 160;
 const PAGE_MAX = 40;
+const CUTOUT_MAX = 400; // every model in every size still fits
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -98,7 +100,22 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Images → stale-while-revalidate
+  // 3. Car cutouts of the home page → cache-first, in their own cache so that
+  //    89 small files do not push the photos out of the image cache
+  if (sameOrigin && url.pathname.startsWith("/cutouts/")) {
+    event.respondWith(
+      caches.open(CUTOUT_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) cache.put(req, res.clone()).then(() => trim(CUTOUT_CACHE, CUTOUT_MAX));
+        return res;
+      }),
+    );
+    return;
+  }
+
+  // 4. Images → stale-while-revalidate
   if (req.destination === "image" || /\.(png|jpe?g|webp|avif|gif|svg|ico)(\?|$)/i.test(url.pathname)) {
     event.respondWith(
       caches.open(IMG_CACHE).then(async (cache) => {
@@ -118,7 +135,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 4. Other same-origin GET (fonts, manifest, data) → network, fallback cache
+  // 5. Other same-origin GET (fonts, manifest, data) → network, fallback cache
   if (sameOrigin) {
     event.respondWith(
       fetch(req)
