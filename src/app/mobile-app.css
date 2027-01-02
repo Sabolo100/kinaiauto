@@ -478,7 +478,9 @@
   .m-tab.on .m-tab-lbl { font-weight: 600; }
 
   /* ── Page transition ── */
-  .app-page--in { animation: app-page-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  /* "backwards", never "both": a transform that stays on after the animation would
+     make every dialog in the page position itself to the page, not to the screen. */
+  .app-page--in { animation: app-page-in 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
   @keyframes app-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .app-page--in { animation: none; } }
 
