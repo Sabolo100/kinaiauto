@@ -212,7 +212,7 @@
   position: fixed;
   left: 12px; right: 12px;
   /* sits above the tutorial FAB (42px + gap) */
-  bottom: calc(var(--m-tab) + var(--sab) + 66px);
+  bottom: calc(var(--m-tab) + var(--sab) + 66px + var(--m-lift, 0px));
   z-index: 85;
   align-items: center; gap: 10px;
   padding: 10px 8px 10px 12px;
@@ -488,14 +488,19 @@
   .compare-bar {
     bottom: calc(var(--m-tab) + var(--sab) + 10px); left: 12px; right: 12px;
     border-radius: var(--m-radius); flex-direction: row; align-items: center; gap: 12px; padding: 10px 12px;
+    /* Closed, it waits behind the tab bar. That is see-through, so the bar is hidden as well. */
+    transform: translateY(150%); visibility: hidden; transition: transform 0.15s ease, visibility 0s 0.15s;
   }
+  .compare-bar.show { transform: none; visibility: visible; transition-delay: 0s; }
   .compare-bar .names { display: none; }
   .compare-bar .go { margin-left: auto; height: 36px; border-radius: 10px; }
   .quote-toast {
     bottom: calc(var(--m-tab) + var(--sab) + 14px);
     max-width: calc(100vw - 32px); white-space: normal; text-align: center; border-radius: 14px;
   }
-  .tut-fab { bottom: calc(var(--m-tab) + var(--sab) + 12px); right: 14px; }
+  /* The help button and the install banner move up while the compare bar is open. */
+  body:has(.compare-bar.show) { --m-lift: 62px; }
+  .tut-fab { bottom: calc(var(--m-tab) + var(--sab) + 12px + var(--m-lift, 0px)); right: 14px; }
   .cookie-banner { bottom: calc(var(--m-tab) + var(--sab)); border-radius: 16px 16px 0 0; }
   .sw-update { bottom: calc(var(--m-tab) + var(--sab) + 12px); }
   .brand-strip-wrap { top: calc(var(--m-top) + var(--sat)); }
@@ -586,6 +591,8 @@
     border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(20, 24, 28, 0.08);
   }
   .app-page .quote-send-btn { height: 48px; border-radius: 12px; font-size: 15px; }
+  /* The dialogs fill what can be seen. 100vh would count the part behind the browser's own bars too. */
+  .app-page .quote-modal { max-height: 100%; }
 
   /* ── Tudástár: hide the desktop TOC (in-page chapters scroll) ── */
   .app-page .toc { display: none; }
